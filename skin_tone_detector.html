@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<title>Skin Tone Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0f0e0d;
+    --surface: #1a1917;
+    --surface2: #242220;
+    --border: rgba(255,255,255,0.08);
+    --text: #f0ece6;
+    --muted: #8a847c;
+    --accent: #d4956a;
+    --accent2: #e8c49a;
+    --light-tone: #f5cba7;
+    --medium-tone: #c68642;
+    --dark-tone: #6b3a2a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Ambient background glow */
+  body::before {
+    content: '';
+    position: fixed;
+    top: -20%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 600px;
+    height: 400px;
+    background: radial-gradient(ellipse, rgba(212,149,106,0.12) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    max-width: 440px;
+    margin: 0 auto;
+    padding: 0 0 3rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── Header ── */
+  header {
+    padding: 2rem 1.5rem 1.5rem;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+  .logo-text {
+    font-family: 'DM Serif Display', serif;
+    font-size: 22px;
+    color: var(--text);
+    line-height: 1.2;
+  }
+  .logo-text span { color: var(--accent); }
+  .badge {
+    background: rgba(212,149,106,0.15);
+    border: 0.5px solid rgba(212,149,106,0.3);
+    color: var(--accent2);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    padding: 4px 10px;
+    border-radius: 20px;
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  /* ── Upload Zone ── */
+  .upload-section { padding: 0 1.25rem; }
+
+  .upload-zone {
+    position: relative;
+    border: 1.5px dashed rgba(212,149,106,0.3);
+    border-radius: 20px;
+    background: var(--surface);
+    padding: 2.5rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    overflow: hidden;
+  }
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: rgba(212,149,106,0.6);
+    background: var(--surface2);
+  }
+  .upload-zone input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+  .upload-icon-wrap {
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    background: rgba(212,149,106,0.1);
+    border: 1px solid rgba(212,149,106,0.2);
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 1rem;
+  }
+  .upload-icon-wrap svg { width: 28px; height: 28px; stroke: var(--accent); fill: none; stroke-width: 1.5; }
+  .upload-zone h3 { font-size: 15px; font-weight: 500; color: var(--text); margin-bottom: 6px; }
+  .upload-zone p { font-size: 12px; color: var(--muted); }
+
+  /* ── Preview ── */
+  .preview-wrap {
+    padding: 0 1.25rem;
+    margin-top: 1.25rem;
+    display: none;
+  }
+  .img-container {
+    position: relative;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 0.5px solid var(--border);
+  }
+  .img-container img {
+    width: 100%;
+    max-height: 300px;
+    object-fit: cover;
+    display: block;
+  }
+  .img-overlay {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: linear-gradient(transparent, rgba(0,0,0,0.7));
+    padding: 1.5rem 1rem 0.75rem;
+  }
+  .img-label { font-size: 12px; color: rgba(255,255,255,0.7); }
+
+  .analyze-btn {
+    width: 100%;
+    margin-top: 1rem;
+    padding: 14px;
+    border-radius: 12px;
+    border: none;
+    background: var(--accent);
+    color: #1a0e06;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .analyze-btn:active { transform: scale(0.98); }
+  .analyze-btn:disabled { opacity: 0.5; cursor: default; }
+  .btn-spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(26,14,6,0.3);
+    border-top-color: #1a0e06;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Canvas (hidden) ── */
+  canvas { display: none; }
+
+  /* ── Results ── */
+  .results { padding: 0 1.25rem; margin-top: 1.5rem; display: none; }
+
+  /* Tone Hero */
+  .tone-hero {
+    border-radius: 20px;
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .tone-hero::before {
+    content: '';
+    position: absolute;
+    top: -30%; right: -10%;
+    width: 180px; height: 180px;
+    border-radius: 50%;
+    opacity: 0.15;
+    background: var(--swatch-color, #c68642);
+  }
+  .tone-label-small { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.6; margin-bottom: 6px; }
+  .tone-name { font-family: 'DM Serif Display', serif; font-size: 36px; line-height: 1.1; }
+  .tone-hex { font-size: 13px; font-family: monospace; opacity: 0.7; margin-top: 4px; }
+  .tone-swatch-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .big-swatch {
+    width: 48px; height: 48px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.15);
+    flex-shrink: 0;
+  }
+  .tone-desc { font-size: 13px; color: rgba(255,255,255,0.7); line-height: 1.5; }
+
+  /* RGB Cards */
+  .section-label {
+    font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 10px; font-weight: 500;
+  }
+  .rgb-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 1rem; }
+  .rgb-card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 8px;
+    text-align: center;
+  }
+  .rgb-card-label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
+  .rgb-card-val { font-size: 26px; font-weight: 300; }
+  .rgb-card-bar { height: 3px; border-radius: 2px; margin-top: 8px; opacity: 0.5; }
+  .r-card .rgb-card-label { color: #e87b7b; }
+  .r-card .rgb-card-val  { color: #f09090; }
+  .r-card .rgb-card-bar  { background: #e87b7b; }
+  .g-card .rgb-card-label { color: #7bc47b; }
+  .g-card .rgb-card-val  { color: #90d490; }
+  .g-card .rgb-card-bar  { background: #7bc47b; }
+  .b-card .rgb-card-label { color: #7b9ee8; }
+  .b-card .rgb-card-val  { color: #90b0f0; }
+  .b-card .rgb-card-bar  { background: #7b9ee8; }
+
+  /* Stats Grid */
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 1rem; }
+  .stat-card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+  }
+  .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .stat-val { font-size: 20px; font-weight: 500; color: var(--text); }
+  .stat-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* Tone Scale */
+  .scale-card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 1rem;
+  }
+  .scale-track { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
+  .scale-segment {
+    height: 10px; border-radius: 5px; flex: 1;
+    transition: transform 0.3s;
+  }
+  .scale-ticks { display: flex; justify-content: space-between; margin-top: 6px; }
+  .scale-tick { font-size: 10px; color: var(--muted); }
+  .scale-pointer {
+    width: 0; height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-bottom: 8px solid var(--accent);
+    margin-top: 4px;
+    transition: margin-left 0.5s ease;
+  }
+
+  /* Interpretation */
+  .interp-card {
+    background: rgba(212,149,106,0.06);
+    border: 0.5px solid rgba(212,149,106,0.2);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 1rem;
+    font-size: 13px;
+    color: rgba(240,236,230,0.8);
+    line-height: 1.7;
+  }
+  .interp-card strong { color: var(--accent2); font-weight: 500; }
+
+  /* Mask Preview */
+  .mask-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 1rem; }
+  .mask-preview {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 0.5px solid var(--border);
+  }
+  .mask-preview canvas { width: 100%; height: 130px; object-fit: cover; display: block; }
+  .mask-cap { font-size: 11px; color: var(--muted); text-align: center; padding: 6px 0; background: var(--surface); }
+
+  /* Error */
+  .error-bar {
+    background: rgba(232,123,123,0.1);
+    border: 0.5px solid rgba(232,123,123,0.3);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: #f09090;
+    margin-top: 10px;
+    display: none;
+  }
+
+  /* Reset */
+  .reset-btn {
+    width: 100%;
+    padding: 12px;
+    background: transparent;
+    border: 0.5px solid var(--border);
+    border-radius: 12px;
+    color: var(--muted);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+    margin-top: 0.5rem;
+    transition: background 0.15s;
+  }
+  .reset-btn:hover { background: var(--surface); }
+
+  /* Animations */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .fade-up { animation: fadeUp 0.4s ease forwards; }
+  .fade-up-2 { animation: fadeUp 0.4s 0.1s ease both; }
+  .fade-up-3 { animation: fadeUp 0.4s 0.2s ease both; }
+  .fade-up-4 { animation: fadeUp 0.4s 0.3s ease both; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div>
+      <div class="logo-text">StyleSense <span>AI</span></div>
+      <div class="logo-text" style="font-size:13px; font-family:'DM Sans',sans-serif; color:var(--muted); font-style:italic; margin-top:2px;">Detection App</div>
+    </div>
+    <div class="badge">HSV Masking</div>
+  </header>
+
+  <!-- Upload -->
+  <div class="upload-section" id="uploadSection">
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" accept="image/*" capture="environment"/>
+      <div class="upload-icon-wrap">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <h3>Upload or take a photo</h3>
+      <p>Face image · JPG, PNG, WEBP</p>
+    </div>
+    <div class="error-bar" id="errorBar">⚠ No skin pixels detected. Try a clearer, well-lit face photo.</div>
+  </div>
+
+  <!-- Preview -->
+  <div class="preview-wrap" id="previewWrap">
+    <div class="img-container">
+      <img id="previewImg" src="" alt="uploaded face"/>
+      <div class="img-overlay">
+        <div class="img-label" id="imgLabel">Ready to analyze</div>
+      </div>
+    </div>
+    <button class="analyze-btn" id="analyzeBtn">
+      <div class="btn-spinner" id="btnSpinner"></div>
+      <span id="btnText">Detect Skin Tone</span>
+    </button>
+  </div>
+
+  <!-- Hidden canvases -->
+  <canvas id="mainCanvas"></canvas>
+  <canvas id="maskCanvas"></canvas>
+  <canvas id="skinCanvas"></canvas>
+
+  <!-- Results -->
+  <div class="results" id="results">
+
+    <!-- Tone Hero -->
+    <div class="tone-hero fade-up" id="toneHero">
+      <div class="tone-label-small">Detected tone</div>
+      <div class="tone-name" id="toneName">—</div>
+      <div class="tone-hex" id="toneHex">#——</div>
+      <div class="tone-swatch-row">
+        <div class="big-swatch" id="bigSwatch"></div>
+        <div class="tone-desc" id="toneDesc">—</div>
+      </div>
+    </div>
+
+    <!-- RGB Cards -->
+    <div class="section-label fade-up-2">Average RGB values</div>
+    <div class="rgb-row fade-up-2">
+      <div class="rgb-card r-card">
+        <div class="rgb-card-label">Red</div>
+        <div class="rgb-card-val" id="rVal">—</div>
+        <div class="rgb-card-bar" id="rBar"></div>
+      </div>
+      <div class="rgb-card g-card">
+        <div class="rgb-card-label">Green</div>
+        <div class="rgb-card-val" id="gVal">—</div>
+        <div class="rgb-card-bar" id="gBar"></div>
+      </div>
+      <div class="rgb-card b-card">
+        <div class="rgb-card-label">Blue</div>
+        <div class="rgb-card-val" id="bVal">—</div>
+        <div class="rgb-card-bar" id="bBar"></div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid fade-up-3">
+      <div class="stat-card">
+        <div class="stat-label">Luminance</div>
+        <div class="stat-val" id="lumVal">—</div>
+        <div class="stat-sub">out of 255</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Skin coverage</div>
+        <div class="stat-val" id="coverVal">—</div>
+        <div class="stat-sub" id="pixelSub">pixels</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Undertone</div>
+        <div class="stat-val" id="undertoneVal" style="font-size:15px; margin-top:4px;">—</div>
+        <div class="stat-sub">warm / cool / neutral</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Hex color</div>
+        <div class="stat-val" id="hexVal" style="font-size:15px; font-family:monospace; margin-top:4px;">—</div>
+        <div class="stat-sub">average skin</div>
+      </div>
+    </div>
+
+    <!-- Tone Scale -->
+    <div class="scale-card fade-up-3">
+      <div class="section-label" style="margin-bottom:0">Tone scale</div>
+      <div id="scalePointerWrap" style="padding: 0 3px;">
+        <div class="scale-pointer" id="scalePointer"></div>
+      </div>
+      <div class="scale-track">
+        <div class="scale-segment" style="background:#6b3a2a;"></div>
+        <div class="scale-segment" style="background:#8b5a3a;"></div>
+        <div class="scale-segment" style="background:#c68642;"></div>
+        <div class="scale-segment" style="background:#dba87a;"></div>
+        <div class="scale-segment" style="background:#f5cba7;"></div>
+      </div>
+      <div class="scale-ticks">
+        <span class="scale-tick">Dark</span>
+        <span class="scale-tick">Medium</span>
+        <span class="scale-tick">Light</span>
+      </div>
+    </div>
+
+    <!-- Interpretation -->
+    <div class="interp-card fade-up-4" id="interpCard">—</div>
+
+    <!-- Mask previews -->
+    <div class="section-label fade-up-4">Visual analysis</div>
+    <div class="mask-row fade-up-4">
+      <div class="mask-preview">
+        <canvas id="displayMaskCanvas"></canvas>
+        <div class="mask-cap">HSV skin mask</div>
+      </div>
+      <div class="mask-preview">
+        <canvas id="displaySkinCanvas"></canvas>
+        <div class="mask-cap">Extracted skin</div>
+      </div>
+    </div>
+
+    <button class="reset-btn" id="resetBtn">↩ Analyze another image</button>
+  </div>
+
+</div>
+
+<script>
+// ── DOM refs ──
+const fileInput   = document.getElementById('fileInput');
+const uploadZone  = document.getElementById('uploadZone');
+const previewWrap = document.getElementById('previewWrap');
+const previewImg  = document.getElementById('previewImg');
+const analyzeBtn  = document.getElementById('analyzeBtn');
+const btnText     = document.getElementById('btnText');
+const btnSpinner  = document.getElementById('btnSpinner');
+const results     = document.getElementById('results');
+const errorBar    = document.getElementById('errorBar');
+const resetBtn    = document.getElementById('resetBtn');
+const mainCanvas  = document.getElementById('mainCanvas');
+const maskCanvas  = document.getElementById('maskCanvas');
+const skinCanvas  = document.getElementById('skinCanvas');
+
+// ── Helpers ──
+function rgbToHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0, s = max === 0 ? 0 : d / max, v = max;
+  if (max !== min) {
+    if      (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else                h = ((r - g) / d + 4) / 6;
+  }
+  return [h * 360, s * 100, v * 100];
+}
+
+// HSV skin mask — same logic as Python version
+function isSkin(r, g, b) {
+  const [h, s, v] = rgbToHsv(r, g, b);
+  return h >= 0 && h <= 50 && s >= 15 && s <= 90 && v >= 30;
+}
+
+function luminance(r, g, b) {
+  return Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+}
+
+function toHex(r, g, b) {
+  return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0').toUpperCase()).join('');
+}
+
+function classifyTone(lum) {
+  if (lum >= 160) return {
+    label: 'Light',
+    bg: 'rgba(245,203,167,0.12)',
+    desc: 'Fair or light complexion. High brightness with peachy or pinkish tones. Luminance ≥ 160.',
+    pos: 0.85
+  };
+  if (lum >= 100) return {
+    label: 'Medium',
+    bg: 'rgba(198,134,66,0.12)',
+    desc: 'Medium or olive complexion. Warm, balanced brown tones. Luminance 100–159.',
+    pos: 0.50
+  };
+  return {
+    label: 'Dark',
+    bg: 'rgba(107,58,42,0.12)',
+    desc: 'Deep or dark complexion. Rich warm pigmentation with lower luminance. Luminance < 100.',
+    pos: 0.12
+  };
+}
+
+function undertone(r, g, b) {
+  if (r > b + 20) return 'Warm';
+  if (b > r + 10) return 'Cool';
+  return 'Neutral';
+}
+
+// ── File input ──
+fileInput.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  previewImg.src = URL.createObjectURL(file);
+  previewWrap.style.display = 'block';
+  results.style.display = 'none';
+  errorBar.style.display = 'none';
+  btnText.textContent = 'Detect Skin Tone';
+  analyzeBtn.disabled = false;
+  document.getElementById('imgLabel').textContent = file.name;
+});
+
+// Drag-over style
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) { fileInput.files = e.dataTransfer.files; fileInput.dispatchEvent(new Event('change')); }
+});
+
+// ── Analyze ──
+analyzeBtn.addEventListener('click', () => {
+  analyzeBtn.disabled = true;
+  btnSpinner.style.display = 'block';
+  btnText.textContent = 'Analyzing…';
+  errorBar.style.display = 'none';
+
+  setTimeout(() => runAnalysis(), 50); // let spinner render
+});
+
+function runAnalysis() {
+  const img = new Image();
+  img.onload = () => {
+    // Resize for performance
+    const MAX = 400;
+    let w = img.width, h = img.height;
+    if (Math.max(w, h) > MAX) {
+      const s = MAX / Math.max(w, h);
+      w = Math.round(w * s); h = Math.round(h * s);
+    }
+
+    // Draw to main canvas
+    mainCanvas.width = w; mainCanvas.height = h;
+    const ctx = mainCanvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const px = imgData.data;
+
+    // Build mask canvas
+    maskCanvas.width = w; maskCanvas.height = h;
+    skinCanvas.width = w; skinCanvas.height = h;
+    const mCtx = maskCanvas.getContext('2d');
+    const sCtx = skinCanvas.getContext('2d');
+    const maskData = mCtx.createImageData(w, h);
+    const skinData = sCtx.createImageData(w, h);
+
+    let rSum = 0, gSum = 0, bSum = 0, count = 0;
+
+    for (let i = 0; i < px.length; i += 4) {
+      const r = px[i], g = px[i+1], b = px[i+2];
+      const skin = isSkin(r, g, b);
+
+      // Mask: white for skin, dark-grey for non-skin
+      maskData.data[i]   = skin ? 255 : 30;
+      maskData.data[i+1] = skin ? 255 : 30;
+      maskData.data[i+2] = skin ? 255 : 30;
+      maskData.data[i+3] = 255;
+
+      // Skin region: color for skin, black for non-skin
+      skinData.data[i]   = skin ? r : 0;
+      skinData.data[i+1] = skin ? g : 0;
+      skinData.data[i+2] = skin ? b : 0;
+      skinData.data[i+3] = 255;
+
+      if (skin) { rSum += r; gSum += g; bSum += b; count++; }
+    }
+
+    mCtx.putImageData(maskData, 0, 0);
+    sCtx.putImageData(skinData, 0, 0);
+
+    // Copy to display canvases
+    const dMask = document.getElementById('displayMaskCanvas');
+    const dSkin = document.getElementById('displaySkinCanvas');
+    dMask.width = w; dMask.height = h;
+    dSkin.width = w; dSkin.height = h;
+    dMask.getContext('2d').drawImage(maskCanvas, 0, 0);
+    dSkin.getContext('2d').drawImage(skinCanvas, 0, 0);
+
+    btnSpinner.style.display = 'none';
+    analyzeBtn.disabled = false;
+    btnText.textContent = 'Detect Skin Tone';
+
+    if (count < 80) {
+      errorBar.style.display = 'block';
+      return;
+    }
+
+    // Compute averages
+    const avgR = Math.round(rSum / count);
+    const avgG = Math.round(gSum / count);
+    const avgB = Math.round(bSum / count);
+    const lum  = luminance(avgR, avgG, avgB);
+    const tone = classifyTone(lum);
+    const hex  = toHex(avgR, avgG, avgB);
+    const under = undertone(avgR, avgG, avgB);
+    const coverage = Math.round((count / (w * h)) * 100);
+
+    // Populate UI
+    document.getElementById('toneName').textContent = tone.label;
+    document.getElementById('toneHex').textContent  = hex;
+    document.getElementById('bigSwatch').style.background = `rgb(${avgR},${avgG},${avgB})`;
+    document.getElementById('toneDesc').textContent = tone.desc;
+
+    const hero = document.getElementById('toneHero');
+    hero.style.background = tone.bg;
+    hero.style.setProperty('--swatch-color', `rgb(${avgR},${avgG},${avgB})`);
+
+    document.getElementById('rVal').textContent = avgR;
+    document.getElementById('gVal').textContent = avgG;
+    document.getElementById('bVal').textContent = avgB;
+    document.getElementById('rBar').style.width = (avgR / 255 * 100) + '%';
+    document.getElementById('gBar').style.width = (avgG / 255 * 100) + '%';
+    document.getElementById('bBar').style.width = (avgB / 255 * 100) + '%';
+
+    document.getElementById('lumVal').textContent      = lum;
+    document.getElementById('coverVal').textContent    = coverage + '%';
+    document.getElementById('pixelSub').textContent    = count.toLocaleString() + ' px skin';
+    document.getElementById('undertoneVal').textContent = under;
+    document.getElementById('hexVal').textContent      = hex;
+
+    // Scale pointer (0 = dark left, 1 = light right)
+    const pct = Math.round(tone.pos * 100);
+    document.getElementById('scalePointer').style.marginLeft = `calc(${pct}% - 6px)`;
+
+    // Interpretation
+    const dominant = avgR >= avgG && avgR >= avgB ? 'Red' : avgG >= avgB ? 'Green' : 'Blue';
+    document.getElementById('interpCard').innerHTML =
+      `<strong>RGB (${avgR}, ${avgG}, ${avgB})</strong> — luminance <strong>${lum}</strong>. ` +
+      `Dominant channel: <strong>${dominant}</strong>. Undertone appears <strong>${under.toLowerCase()}</strong>. ` +
+      `${under === 'Warm' ? 'Red channel dominates — peachy or golden hue.' :
+         under === 'Cool' ? 'Blue channel elevated — cooler, pinkish tint.' :
+         'Balanced channels — neutral complexion.'} ` +
+      `Skin covered <strong>${coverage}%</strong> of the image (${count.toLocaleString()} pixels via HSV masking).`;
+
+    results.style.display = 'block';
+    results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  img.src = previewImg.src;
+}
+
+// ── Reset ──
+resetBtn.addEventListener('click', () => {
+  results.style.display = 'none';
+  previewWrap.style.display = 'none';
+  fileInput.value = '';
+  errorBar.style.display = 'none';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+</script>
+</body>
+</html>
